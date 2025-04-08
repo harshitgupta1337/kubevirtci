@@ -18,6 +18,7 @@ import (
 	"github.com/docker/docker/api/types/volume"
 	"github.com/docker/docker/client"
 	"github.com/sirupsen/logrus"
+	"github.com/docker/docker/pkg/jsonmessage"
 	"golang.org/x/crypto/ssh/terminal"
 )
 
@@ -87,7 +88,8 @@ func ImagePull(cli *client.Client, ctx context.Context, ref string, options type
 			log.Printf("failed to download %s: %v\n", ref, err)
 			continue
 		}
-		err = PrintProgress(reader, os.Stdout)
+		err = jsonmessage.DisplayJSONMessagesStream(reader, os.Stdout, int(os.Stdout.Fd(), false)
+		//err = PrintProgress(reader, os.Stdout)
 		if err != nil {
 			log.Printf("failed to download %s: %v\n", ref, err)
 			continue
@@ -273,7 +275,8 @@ func PrintProgress(progressReader io.ReadCloser, writer *os.File) error {
 		scanner := bufio.NewScanner(progressReader)
 		for scanner.Scan() {
 			line := scanner.Text()
-			if err := checkForError(line); err != nil {
+			pullStatus := &PullStatus{}
+			if err := unmarshalAndCheckForError(line, pullStatus); err != nil {
 				return err
 			}
 			clearLength := w - len(line)
@@ -287,18 +290,18 @@ func PrintProgress(progressReader io.ReadCloser, writer *os.File) error {
 		scanner := bufio.NewScanner(progressReader)
 		for scanner.Scan() {
 			line := scanner.Text()
-			if err := checkForError(line); err != nil {
+			pullStatus := &PullStatus{}
+			if err := unmarshalAndCheckForError(line, pullStatus); err != nil {
 				return err
 			}
-			fmt.Print(".")
+			fmt.Fprint(writer, pullStatus.Id, "\t", pullStatus.Status, "\t", pullStatus.Progress, "\n")
 		}
 		fmt.Print("\n")
 	}
 	return nil
 }
 
-func checkForError(line string) error {
-	pullStatus := &PullStatus{}
+func unmarshalAndCheckForError(line string, pullStatus *PullStatus) error {
 	if line != "" {
 		err := json.Unmarshal([]byte(line), pullStatus)
 		if err != nil {
@@ -312,6 +315,8 @@ func checkForError(line string) error {
 }
 
 type PullStatus struct {
-	Status string `json:"status,omitempty"`
-	Error  string `json:"error,omitempty"`
+	Status   string `json:"status,omitempty"`
+	Error    string `json:"error,omitempty"`
+	Id       string `json:"id,omitempty"`
+	Progress string `json:"progress,omitempty"`
 }
