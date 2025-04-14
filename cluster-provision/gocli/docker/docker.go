@@ -1,7 +1,6 @@
 package docker
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -17,8 +16,8 @@ import (
 	"github.com/docker/docker/api/types/filters"
 	"github.com/docker/docker/api/types/volume"
 	"github.com/docker/docker/client"
-	"github.com/sirupsen/logrus"
 	"github.com/docker/docker/pkg/jsonmessage"
+	"github.com/sirupsen/logrus"
 	"golang.org/x/crypto/ssh/terminal"
 )
 
@@ -60,7 +59,6 @@ func GetPrefixedVolumes(cli *client.Client, prefix string) ([]*volume.Volume, er
 }
 
 func ImagePull(cli *client.Client, ctx context.Context, ref string, options types.ImagePullOptions) error {
-
 	if !strings.ContainsAny(ref, ":@") {
 		ref = ref + ":latest"
 	}
@@ -88,10 +86,9 @@ func ImagePull(cli *client.Client, ctx context.Context, ref string, options type
 			log.Printf("failed to download %s: %v\n", ref, err)
 			continue
 		}
-		err = jsonmessage.DisplayJSONMessagesStream(reader, os.Stdout, int(os.Stdout.Fd(), false)
-		//err = PrintProgress(reader, os.Stdout)
+		err = jsonmessage.DisplayJSONMessagesStream(reader, os.Stdout, os.Stdout.Fd(), terminal.IsTerminal(int(os.Stdout.Fd())), nil)
 		if err != nil {
-			log.Printf("failed to download %s: %v\n", ref, err)
+			log.Printf("failed to display image pull progress for %s: %v\n", ref, err)
 			continue
 		}
 		return nil
@@ -265,40 +262,6 @@ func NewCleanupHandler(cli *client.Client, cleanupChan chan error, errWriter io.
 	}()
 
 	return
-}
-
-func PrintProgress(progressReader io.ReadCloser, writer *os.File) error {
-	isTerminal := terminal.IsTerminal(int(writer.Fd()))
-	w, _, err := terminal.GetSize(int(writer.Fd()))
-
-	if isTerminal && err == nil {
-		scanner := bufio.NewScanner(progressReader)
-		for scanner.Scan() {
-			line := scanner.Text()
-			pullStatus := &PullStatus{}
-			if err := unmarshalAndCheckForError(line, pullStatus); err != nil {
-				return err
-			}
-			clearLength := w - len(line)
-			if clearLength < 0 {
-				clearLength = 0
-			}
-			fmt.Print("\r" + line + strings.Repeat(" ", clearLength))
-		}
-	} else {
-		fmt.Fprint(writer, "Downloading ...")
-		scanner := bufio.NewScanner(progressReader)
-		for scanner.Scan() {
-			line := scanner.Text()
-			pullStatus := &PullStatus{}
-			if err := unmarshalAndCheckForError(line, pullStatus); err != nil {
-				return err
-			}
-			fmt.Fprint(writer, pullStatus.Id, "\t", pullStatus.Status, "\t", pullStatus.Progress, "\n")
-		}
-		fmt.Print("\n")
-	}
-	return nil
 }
 
 func unmarshalAndCheckForError(line string, pullStatus *PullStatus) error {
