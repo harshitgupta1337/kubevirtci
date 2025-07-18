@@ -54,6 +54,8 @@ function configure_nfs() {
 
 
 function up() {
+    download_cluster_image
+
     params=$(_add_common_params)
     if echo "$params" | grep -q ERROR; then
         echo -e "$params"
@@ -121,4 +123,26 @@ function change_permissions() {
     ${_cri_bin} run --privileged --rm $args \
         --entrypoint /bin/sh ${_cli_container} \
         -c "chmod 766 /kubevirtci_config/.kubeconfig"
+}
+
+function download_cluster_image() {
+    if [ -n "${KUBEVIRTCI_PROVISION_CHECK}" ]; then
+        CONTAINER_REGISTRY="quay.io"
+        TAG="latest"
+    else
+        CONTAINER_REGISTRY=${KUBEVIRTCI_CONTAINER_REGISTRY:-quay.io}
+        CONTAINER_ORG=${KUBEVIRTCI_CONTAINER_ORG:-kubevirtci}
+        if [[ -n ${KUBEVIRTCI_CONTAINER_SUFFIX} ]]; then
+            TAG=${KUBEVIRTCI_CONTAINER_SUFFIX}
+        else
+            TAG=${KUBEVIRTCI_TAG}
+        fi
+    fi
+
+    cluster_image="${CONTAINER_REGISTRY}/${CONTAINER_ORG}/${KUBEVIRT_PROVIDER}:${KUBEVIRTCI_TAG}"
+
+    ${_cri_bin} pull "${cluster_image}" || {
+        echo "Failed to pull cluster image: ${cluster_image}"
+        exit 1
+    }
 }
